@@ -1,0 +1,14 @@
+- insert:
+    - id: earth-online
+      name: dsh-plugin-earth-online
+      config:
+        dataDir: ~/.earth-online
+        timezone: Asia/Shanghai
+        markdownMirror:
+          enabled: false
+          exportDir: ~/.earth-online/md
+          rollingSummaryDays: 5
+        ui:
+          showSessionDrawerByDefault: true
+          enableChatQuickCheckin: true
+        customReminders: []

@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+.idea/
+.vscode/
+*.log
