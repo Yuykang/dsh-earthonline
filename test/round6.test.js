@@ -32,8 +32,8 @@ describe('round 6: schema v2 settings', () => {
     await withDataDir(async (dir) => {
       const db = openDatabase(dir)
       try {
-        assert.equal(SCHEMA_VERSION, 2)
-        assert.equal(schemaVersionOf(db), 2)
+        assert.ok(SCHEMA_VERSION >= 2)
+        assert.equal(schemaVersionOf(db), SCHEMA_VERSION)
         const table = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'plugin_settings'").get()
         assert.equal(table?.name, 'plugin_settings')
       } finally {
@@ -56,7 +56,7 @@ describe('round 6: schema v2 settings', () => {
       // Reopening runs the pending migration only.
       const reopened = openDatabase(dir)
       try {
-        assert.equal(schemaVersionOf(reopened), 2)
+        assert.equal(schemaVersionOf(reopened), SCHEMA_VERSION)
         const kept = reopened.prepare('SELECT phase FROM daily_records WHERE local_date = ?').get('2026-05-01')
         assert.equal(kept?.phase, 'started', 'existing rows survive the upgrade')
         const table = reopened.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'plugin_settings'").get()

@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
+import { SCHEMA_VERSION } from '../lib/store.js'
 
 /**
  * Boot the host half against a temporary data directory and capture its routes.
@@ -88,7 +89,7 @@ describe('5b: the settings response survives a save', () => {
       const before = await api.get('/earth-online/api/config')
       assert.equal(before.status, 200)
       assert.equal(typeof before.body.dbPath, 'string')
-      assert.equal(before.body.schemaVersion, 2)
+      assert.equal(before.body.schemaVersion, SCHEMA_VERSION)
       assert.deepEqual(
         Object.keys(before.body.dbStats).sort(),
         ['daysCount', 'eventsCount', 'reviewsCount', 'seasonsCount', 'skillsCount'],
@@ -103,7 +104,7 @@ describe('5b: the settings response survives a save', () => {
 
       // The whole state block comes back, not just the patched keys.
       assert.equal(saved.body.dbPath, before.body.dbPath, 'the database path survives')
-      assert.equal(saved.body.schemaVersion, 2, 'the schema version survives')
+      assert.equal(saved.body.schemaVersion, SCHEMA_VERSION, 'the schema version survives')
       assert.deepEqual(saved.body.dbStats, before.body.dbStats, 'the counts survive')
       assert.equal(typeof saved.body.dataDir, 'string')
       assert.equal(saved.body.dataDir.startsWith('~'), false, 'dataDir is expanded')
@@ -121,7 +122,7 @@ describe('5b: the settings response survives a save', () => {
       const after = await api.get('/earth-online/api/config')
       assert.equal(after.body.timezone, 'Asia/Shanghai', 'the old value is intact')
       assert.equal(typeof after.body.dbPath, 'string', 'the state block is still complete')
-      assert.equal(after.body.schemaVersion, 2)
+      assert.equal(after.body.schemaVersion, SCHEMA_VERSION)
     })
   })
 })

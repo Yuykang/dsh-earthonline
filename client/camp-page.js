@@ -9,8 +9,8 @@
  */
 
 import { buildAxisLabels, buildChart, candidateHeading, classifyEvent, dayMean, CHART } from './trend-chart.js'
-import { fetchDashboard, postCheckin, postDecision, postSkillNode, readingsFromDraft, subscribe } from './api.js'
-import { TREES, weekdayLabel } from './i18n.js'
+import { call, fetchDashboard, postCheckin, postDecision, postSkillNode, readingsFromDraft, subscribe } from './api.js'
+import { TREES, syncBadgeInfo, weekdayLabel } from './i18n.js'
 
 /** Dimensions in canonical order, with short and long dictionary keys. */
 export const DIMENSION_KEYS = [
@@ -734,6 +734,9 @@ export function createCampPage(deps) {
     if (brief.season) coords.push(brief.season.name)
     if (position.day !== null) coords.push(`${t('day')} ${position.day}/${position.total}${t('dayUnit')}（${t('notRatio')}）`)
 
+    const syncStatus = data.syncStatus
+    const syncBadge = syncBadgeInfo(syncStatus, busy === 'git-sync', t)
+
     const top = h('div', { className: 'eo-top' },
       h('div', { className: 'eo-top-l' },
         h('h1', { className: 'eo-title' }, `🌍 ${t('title')}`),
@@ -743,6 +746,14 @@ export function createCampPage(deps) {
         h('span', { className: 'eo-pill' }, t('rpSeason'), h('b', null, String(brief.rp.season))),
         archived
           ? h('span', { className: 'eo-pill is-archived' }, `${t('rpArchived')} ${archived.seasonCode}`, h('b', null, String(archived.rp)))
+          : null,
+        syncStatus?.enabled === true
+          ? h('button', {
+            className: syncBadge.className,
+            disabled: busy === 'git-sync',
+            title: syncStatus.lastError ?? syncStatus.lastSyncedAt ?? '',
+            onClick: () => { void afterWrite(() => call('sync-now', { method: 'POST', body: {} }), 'git-sync') },
+          }, syncBadge.label)
           : null,
         h('div', { className: 'eo-seg', role: 'group', 'aria-label': t('trendTitle') },
           h('button', { 'aria-pressed': range === 'week', onClick: () => setRange('week') }, t('rangeWeek')),

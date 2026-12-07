@@ -13,6 +13,7 @@ import { openDatabase, schemaVersionOf } from './lib/store.js'
 import { buildTools } from './lib/tools.js'
 import { registerBridge, BRIDGE_PREFIX } from './lib/bridge.js'
 import { writeMirror, writeSnapshot } from './lib/export.js'
+import { GitSyncManager } from './lib/git-sync.js'
 
 /** Cordis function-plugin name. */
 export const name = 'earth-online'
@@ -73,6 +74,22 @@ export const Config = {
           }
         })
       }
+      const gitSyncInput = input.gitSync ?? {}
+      if (typeof gitSyncInput !== 'object' || Array.isArray(gitSyncInput)) {
+        issues.push({ message: 'gitSync must be an object', path: ['gitSync'] })
+      }
+      const gitSync = typeof gitSyncInput === 'object' && !Array.isArray(gitSyncInput) ? gitSyncInput : {}
+      if (gitSync.enabled !== undefined && typeof gitSync.enabled !== 'boolean') {
+        issues.push({ message: 'gitSync.enabled must be a boolean', path: ['gitSync', 'enabled'] })
+      }
+      const syncBranch = typeof gitSync.branch === 'string' && gitSync.branch.trim().length > 0 ? gitSync.branch.trim() : 'main'
+      if (/\s/.test(syncBranch)) {
+        issues.push({ message: 'gitSync.branch must not contain whitespace', path: ['gitSync', 'branch'] })
+      }
+      const autoSyncInterval = gitSync.autoSyncIntervalMinutes ?? 5
+      if (!Number.isInteger(autoSyncInterval) || autoSyncInterval < 1 || autoSyncInterval > 120) {
+        issues.push({ message: 'gitSync.autoSyncIntervalMinutes must be an integer from 1 to 120', path: ['gitSync', 'autoSyncIntervalMinutes'] })
+      }
       if (issues.length > 0) return { issues }
       return {
         value: {
@@ -84,6 +101,18 @@ export const Config = {
               ? mirror.exportDir
               : `${dataDir}/md`,
             rollingSummaryDays: rolling,
+          },
+          gitSync: {
+            enabled: gitSync.enabled ?? false,
+            remoteUrl: typeof gitSync.remoteUrl === 'string' ? gitSync.remoteUrl.trim() : '',
+            branch: syncBranch,
+            repoDir: typeof gitSync.repoDir === 'string' && gitSync.repoDir.trim().length > 0
+              ? gitSync.repoDir.trim()
+              : `${dataDir}/sync`,
+            gitPath: typeof gitSync.gitPath === 'string' && gitSync.gitPath.trim().length > 0
+              ? gitSync.gitPath.trim()
+              : 'git',
+            autoSyncIntervalMinutes: autoSyncInterval,
           },
           ui: {
             showSessionDrawerByDefault: input.ui?.showSessionDrawerByDefault ?? true,
@@ -125,8 +154,23 @@ export function apply(ctx, config) {
   const timezone = config.timezone
 
   const db = openDatabase(dataDir)
-  const service = new EarthOnlineService(db, { timezone, customReminders: config.customReminders })
+  let syncManager = null
+  const service = new EarthOnlineService(db, {
+    timezone,
+    customReminders: config.customReminders,
+    onOp: op => syncManager?.recordLocalOp(op),
+  })
   const listeners = new Set()
+
+  const baseGitSync = {
+    enabled: false,
+    remoteUrl: '',
+    branch: 'main',
+    repoDir: `${dataDir}/sync`,
+    gitPath: 'git',
+    autoSyncIntervalMinutes: 5,
+    ...(config.gitSync ?? {}),
+  }
 
   /**
    * Layer the user's saved overrides over the profile patch.
@@ -138,6 +182,7 @@ export function apply(ctx, config) {
   const composeConfig = () => {
     const overrides = service.loadSettingsOverrides()
     const mirror = { ...config.markdownMirror, ...(overrides.markdownMirror ?? {}) }
+    const gitSync = { ...baseGitSync, ...(overrides.gitSync ?? {}) }
     return {
       ...config,
       ...(typeof overrides.timezone === 'string' ? { timezone: overrides.timezone } : {}),
@@ -147,6 +192,13 @@ export function apply(ctx, config) {
         // filesystem, where it would create a literal tilde directory.
         exportDir: resolveDataDir(
           typeof mirror.exportDir === 'string' && mirror.exportDir.length > 0 ? mirror.exportDir : exportDir,
+          home,
+        ),
+      },
+      gitSync: {
+        ...gitSync,
+        repoDir: resolveDataDir(
+          typeof gitSync.repoDir === 'string' && gitSync.repoDir.length > 0 ? gitSync.repoDir : `${dataDir}/sync`,
           home,
         ),
       },
@@ -183,24 +235,41 @@ export function apply(ctx, config) {
     }
   }
 
-  ctx.effect(() => () => db.close(), 'earth-online: database')
+  ctx.effect(() => () => {
+    syncManager?.dispose()
+    db.close()
+  }, 'earth-online: database')
+
+  // Refresh the derived Markdown mirror when remote sync lands new ledger rows.
+  const writeDerivedMirror = () => {
+    if (!effectiveConfig.markdownMirror.enabled) return
+    try {
+      writeMirror(service, {
+        exportDir: effectiveConfig.markdownMirror.exportDir,
+        rollingDays: effectiveConfig.markdownMirror.rollingSummaryDays,
+      })
+    } catch {
+      // A mirror write is derived output: a failure must never break a write.
+    }
+  }
+
+  syncManager = new GitSyncManager({
+    service,
+    getConfig: () => effectiveConfig.gitSync,
+    onRemoteApplied: (summary) => {
+      broadcast('state-changed', { reason: 'git-sync', ...summary })
+      writeDerivedMirror()
+    },
+    onSynced: () => {
+      broadcast('state-changed', { reason: 'git-sync-status' })
+    },
+  })
 
   // A tool write and a panel click reach the same ledger; both announce the
   // change so whichever view is open refreshes without polling.
   const onMutate = (meta) => {
     broadcast('state-changed', meta ?? { reason: 'write' })
-    // A mirror write is derived output: a failure there must never surface as a
-    // failed ledger write.
-    if (effectiveConfig.markdownMirror.enabled) {
-      try {
-        writeMirror(service, {
-          exportDir: effectiveConfig.markdownMirror.exportDir,
-          rollingDays: effectiveConfig.markdownMirror.rollingSummaryDays,
-        })
-      } catch {
-        // Ignored by design.
-      }
-    }
+    writeDerivedMirror()
   }
 
   for (const tool of buildTools(service, { onMutate })) {
@@ -251,6 +320,7 @@ export function apply(ctx, config) {
     schemaVersion: schemaVersionOf(db),
     trees: DEFAULT_TREES,
     dbStats: service.dbStats(),
+    gitSyncStatus: syncManager.status(),
   })
 
   /**
@@ -322,9 +392,59 @@ export function apply(ctx, config) {
       stored.customReminders = patch.customReminders
     }
 
+    if (patch.gitSync !== undefined) {
+      const gs = patch.gitSync
+      if (gs === null || typeof gs !== 'object' || Array.isArray(gs)) {
+        throw new DomainError('invalid-git-sync', 'gitSync must be an object')
+      }
+      const enabled = gs.enabled === undefined ? effectiveConfig.gitSync.enabled : gs.enabled === true
+      const remoteUrl = gs.remoteUrl === undefined
+        ? effectiveConfig.gitSync.remoteUrl
+        : (typeof gs.remoteUrl === 'string' ? gs.remoteUrl.trim() : '')
+      const branch = gs.branch === undefined
+        ? effectiveConfig.gitSync.branch
+        : (typeof gs.branch === 'string' ? gs.branch.trim() : '')
+      if (branch.length === 0 || /\s/.test(branch)) {
+        throw new DomainError('invalid-git-branch', 'gitSync.branch must be a non-empty branch name without spaces')
+      }
+      if (enabled && remoteUrl.length === 0) {
+        throw new DomainError('missing-sync-remote', 'gitSync.remoteUrl is required when sync is enabled')
+      }
+      const interval = gs.autoSyncIntervalMinutes
+      if (interval !== undefined && (!Number.isInteger(interval) || interval < 1 || interval > 120)) {
+        throw new DomainError('invalid-sync-interval', 'autoSyncIntervalMinutes must be an integer from 1 to 120')
+      }
+      const repoDirInput = typeof gs.repoDir === 'string' && gs.repoDir.trim().length > 0
+        ? resolveDataDir(gs.repoDir.trim(), home)
+        : effectiveConfig.gitSync.repoDir
+      const gitPathInput = typeof gs.gitPath === 'string' && gs.gitPath.trim().length > 0
+        ? gs.gitPath.trim()
+        : effectiveConfig.gitSync.gitPath
+      stored.gitSync = {
+        enabled,
+        remoteUrl,
+        branch,
+        repoDir: repoDirInput,
+        gitPath: gitPathInput,
+        autoSyncIntervalMinutes: interval === undefined ? effectiveConfig.gitSync.autoSyncIntervalMinutes : interval,
+      }
+    }
+
+    const prevSync = effectiveConfig.gitSync
     service.saveSettingsOverrides(stored)
     effectiveConfig = composeConfig()
     applyConfigToService()
+    if (effectiveConfig.gitSync.enabled) {
+      try {
+        syncManager.ensureBootstrapped(effectiveConfig.gitSync)
+      } catch {
+        // Bootstrap errors surface through status/error rather than failing settings save.
+      }
+      if (!prevSync.enabled || prevSync.remoteUrl !== effectiveConfig.gitSync.remoteUrl) {
+        service.setSyncMeta('last_error', '')
+        void syncManager.syncNow()
+      }
+    }
     return configSnapshot()
   }
 
@@ -336,12 +456,33 @@ export function apply(ctx, config) {
       exportDir: effectiveConfig.markdownMirror.exportDir,
       rollingSummaryDays: effectiveConfig.markdownMirror.rollingSummaryDays,
     }),
+    syncStatus: () => syncManager.status(),
+    syncNow: () => syncManager.syncNow(),
+    rebuildFromSync: () => syncManager.rebuildFromSync(),
     broadcast,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
   })
+
+  // Startup pull/push and periodic sync timer when Git sync is enabled.
+  ctx.effect(() => {
+    if (effectiveConfig.gitSync.enabled && effectiveConfig.gitSync.remoteUrl) {
+      void syncManager.syncNow()
+    }
+    let lastTickMs = Date.now()
+    const syncTimer = setInterval(() => {
+      const gs = effectiveConfig.gitSync
+      if (gs.enabled !== true || !gs.remoteUrl) return
+      const intervalMs = Math.max(1, gs.autoSyncIntervalMinutes ?? 5) * 60 * 1000
+      if (Date.now() - lastTickMs < intervalMs) return
+      lastTickMs = Date.now()
+      void syncManager.syncNow()
+    }, 60 * 1000)
+    syncTimer.unref?.()
+    return () => clearInterval(syncTimer)
+  }, 'earth-online: git sync schedule')
 
   // The timer is always registered: the settings page can turn the mirror on
   // later, and a timer decided at activation time could never notice. Each tick

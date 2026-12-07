@@ -80,6 +80,13 @@ Edit the row's `config` in your profile patch:
       enabled: false
       exportDir: ~/.earth-online/md
       rollingSummaryDays: 5
+    gitSync:
+      enabled: false
+      remoteUrl: ''
+      branch: main
+      repoDir: ~/.earth-online/sync
+      gitPath: git
+      autoSyncIntervalMinutes: 5
     ui:
       showSessionDrawerByDefault: true
       enableChatQuickCheckin: true
@@ -96,6 +103,23 @@ strand the open database handle.
   Losing it costs nothing.
 - `customReminders` entries are `{ days: [1..5], startHour, endHour, text }`.
   They are passing nudges, never scored tasks.
+
+## Multi-device private Git sync
+
+Enable **Multi-device Git sync** in Settings and point each computer at the same
+empty **private** Git repository (HTTPS or SSH):
+
+- Each device writes only to its own append-only log directory
+  (`ops/<deviceId>/<YYYY-MM>.jsonl`), so offline edits on two machines never
+  conflict on `git pull --rebase`.
+- Only ledger facts (readings, events, RP, skill trees, seasons and reviews)
+  are synced. Device paths, time zones, UI toggles and reminders stay local to
+  each machine.
+- Enabling sync on a machine with existing data emits a one-time bootstrap
+  snapshot first, so your past history moves over too.
+- Commits inside the sync repo use a fixed anonymous author
+  (`EarthOnline Sync <sync@earth-online.local>`), leaving your global Git
+  email untouched.
 
 ## Zero hardcoded privacy
 
@@ -125,6 +149,7 @@ generic placeholders such as `job:acme`.
 - `lib/tools.js` — the ten model tools, thin adapters over the service.
 - `lib/bridge.js` — `/earth-online/api` routes and the change stream.
 - `lib/export.js` — the HTML snapshot and the Markdown mirror.
+- `lib/git-sync.js` — conflict-free multi-device op-log sync over a private Git repository.
 - `client/` — browser modules, bundled into `client.js` by the build script.
 
 ## Tests
@@ -181,6 +206,15 @@ node --test 'test/*.test.js'           # 全量单测
 源码、测试、默认配置与文档中不含任何真实姓名、公司、内部域名、私有路径或健康隐私；所有用户数据只落在 `dataDir` 与插件配置里。测试数据一律使用 `job:acme` 这类通用占位。
 
 设置页写入的配置覆盖存在账本 `plugin_settings` 表中，优先于 profile patch，重启后依然生效；`dataDir` 在该页只读展示，避免热切换导致数据库悬空。
+
+### 多端私有 Git 同步
+
+如果在公司与家里等多台电脑上都使用本地 DeepSeek Harness，可在**设置页 → 多端 Git 同步**中指向同一个**私有 GitHub 仓库**：
+
+- **零冲突原理**：插件绝不推送二进制 SQLite 文件，而是让每台设备仅向自己的 `ops/<deviceId>/<YYYY-MM>.jsonl` 目录追加操作记录；`git pull --rebase` 在文件层天然零冲突。
+- **同步范围**：只同步账本事实（五维、事件、RP、技能树与审批、赛季、周复盘）；本地目录、Git 路径、时区与顺手提醒各设备独立。
+- **已有历史自动衔接**：首次开启同步会自动打包本机已有账本为初始化快照；同源 RP 去重与留白规则在合并重放后依然完全一致。
+- **匿名提交隔离**：同步仓内自动使用 `EarthOnline Sync <sync@earth-online.local>` 提交，不会带出本机全局邮箱。
 
 ### 许可
 

@@ -75,6 +75,28 @@ export const ZH = {
   settingsAddReminder: '+ 新增一条提醒',
   settingsSave: '保存设置',
   settingsSaved: '设置已保存并立即生效',
+  settingsSync: '多端 Git 同步（可选）',
+  settingsSyncScope: '仅同步账本事实（五维、事件、RP、技能、赛季、复盘）；本机路径与偏好设置各设备独立。',
+  settingsSyncEnable: '启用多端 Git 同步',
+  settingsSyncRemote: '私有同步仓库地址（HTTPS / SSH）',
+  settingsSyncBranch: '分支',
+  settingsSyncRepoDir: '本地同步目录',
+  settingsSyncGitPath: 'Git 可执行文件路径（可选）',
+  settingsSyncInterval: '自动同步间隔（分钟，1–120）',
+  settingsSyncDevice: '本机设备 ID',
+  settingsSyncState: '当前状态',
+  settingsSyncLastAt: '上次同步',
+  settingsSyncNever: '尚未同步',
+  settingsGitSyncNow: '立即同步',
+  settingsSyncRebuild: '从日志重建本地库',
+  settingsSyncRebuilding: '重建中…',
+  settingsSyncDone: '多端同步完成',
+  settingsSyncRebuilt: '已从日志重建本地库',
+  syncStateDisabled: '未启用',
+  syncStateSynced: '已同步',
+  syncStatePending: '待同步',
+  syncStateSyncing: '同步中…',
+  syncStateError: '同步异常',
 
 
   liveSync: '实时联动',
@@ -285,6 +307,28 @@ export const EN = {
   settingsAddReminder: '+ Add a reminder',
   settingsSave: 'Save settings',
   settingsSaved: 'Saved and applied immediately',
+  settingsSync: 'Multi-device Git sync (optional)',
+  settingsSyncScope: 'Syncs ledger facts only (readings, events, RP, skills, seasons, reviews); local paths and preferences stay per machine.',
+  settingsSyncEnable: 'Enable multi-device Git sync',
+  settingsSyncRemote: 'Private sync repository URL (HTTPS / SSH)',
+  settingsSyncBranch: 'Branch',
+  settingsSyncRepoDir: 'Local sync directory',
+  settingsSyncGitPath: 'Git executable path (optional)',
+  settingsSyncInterval: 'Auto-sync interval (minutes, 1–120)',
+  settingsSyncDevice: 'Device ID',
+  settingsSyncState: 'Status',
+  settingsSyncLastAt: 'Last synced',
+  settingsSyncNever: 'Not yet',
+  settingsGitSyncNow: 'Sync now',
+  settingsSyncRebuild: 'Rebuild local DB from logs',
+  settingsSyncRebuilding: 'Rebuilding…',
+  settingsSyncDone: 'Sync complete',
+  settingsSyncRebuilt: 'Rebuilt local ledger from logs',
+  syncStateDisabled: 'Off',
+  syncStateSynced: 'Synced',
+  syncStatePending: 'Pending sync',
+  syncStateSyncing: 'Syncing…',
+  syncStateError: 'Sync error',
 
 
   liveSync: 'synced live',
@@ -478,6 +522,22 @@ export function weekdayLabel(date, chinese, t) {
   if (index === null) return ''
   const names = t('weekdays').split(',')
   return names[index] ?? ''
+}
+
+/**
+ * Map a `syncStatus` snapshot into one badge label and style suffix.
+ * @param {{ state?: string } | null | undefined} syncStatus - status from `/sync-status` or `/dashboard`.
+ * @param {boolean} syncingNow - whether a local sync action is in flight.
+ * @param {(key: string) => string} t - dictionary lookup.
+ * @returns {{ state: string, className: string, label: string }} pill display props.
+ */
+export function syncBadgeInfo(syncStatus, syncingNow, t) {
+  const state = syncingNow ? 'syncing' : (syncStatus?.state ?? 'disabled')
+  if (state === 'syncing') return { state, className: 'eo-syncpill', label: t('syncStateSyncing') }
+  if (state === 'error') return { state, className: 'eo-syncpill is-err', label: t('syncStateError') }
+  if (state === 'pending') return { state, className: 'eo-syncpill is-pending', label: t('syncStatePending') }
+  if (state === 'synced') return { state, className: 'eo-syncpill is-ok', label: t('syncStateSynced') }
+  return { state: 'disabled', className: 'eo-syncpill', label: t('syncStateDisabled') }
 }
 
 /**

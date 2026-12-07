@@ -8,6 +8,7 @@
  */
 
 import { call } from './api.js'
+import { syncBadgeInfo } from './i18n.js'
 
 /** Weekday labels in the order the reminder rule uses (0 = Sunday). */
 const WEEKDAYS = [
@@ -35,6 +36,13 @@ export function createSettingsView(deps) {
     const [mirrorEnabled, setMirrorEnabled] = React.useState(false)
     const [exportDir, setExportDir] = React.useState('')
     const [rollingDays, setRollingDays] = React.useState('5')
+    const [syncEnabled, setSyncEnabled] = React.useState(false)
+    const [syncRemoteUrl, setSyncRemoteUrl] = React.useState('')
+    const [syncBranch, setSyncBranch] = React.useState('main')
+    const [syncRepoDir, setSyncRepoDir] = React.useState('')
+    const [syncGitPath, setSyncGitPath] = React.useState('git')
+    const [syncInterval, setSyncInterval] = React.useState('5')
+    const [syncStatus, setSyncStatus] = React.useState(null)
     const [drawerDefault, setDrawerDefault] = React.useState(true)
     const [quickCheckin, setQuickCheckin] = React.useState(true)
     const [reminders, setReminders] = React.useState([])
@@ -48,6 +56,14 @@ export function createSettingsView(deps) {
       setMirrorEnabled(config.markdownMirror?.enabled === true)
       setExportDir(config.markdownMirror?.exportDir ?? '')
       setRollingDays(String(config.markdownMirror?.rollingSummaryDays ?? 5))
+      const gs = config.gitSync ?? {}
+      setSyncEnabled(gs.enabled === true)
+      setSyncRemoteUrl(gs.remoteUrl ?? '')
+      setSyncBranch(gs.branch ?? 'main')
+      setSyncRepoDir(gs.repoDir ?? '')
+      setSyncGitPath(gs.gitPath ?? 'git')
+      setSyncInterval(String(gs.autoSyncIntervalMinutes ?? 5))
+      setSyncStatus(config.gitSyncStatus ?? null)
       setDrawerDefault(config.ui?.showSessionDrawerByDefault !== false)
       setQuickCheckin(config.ui?.enableChatQuickCheckin !== false)
       setReminders(Array.isArray(config.customReminders) ? config.customReminders : [])
@@ -78,6 +94,14 @@ export function createSettingsView(deps) {
               enabled: mirrorEnabled,
               exportDir,
               rollingSummaryDays: Number(rollingDays),
+            },
+            gitSync: {
+              enabled: syncEnabled,
+              remoteUrl: syncRemoteUrl,
+              branch: syncBranch,
+              repoDir: syncRepoDir,
+              gitPath: syncGitPath,
+              autoSyncIntervalMinutes: Number(syncInterval),
             },
             ui: {
               showSessionDrawerByDefault: drawerDefault,
@@ -110,6 +134,38 @@ export function createSettingsView(deps) {
         setBusy(null)
       }
     }
+
+    const runGitAction = async (busyKey, endpoint, formatNotice) => {
+      setBusy(busyKey)
+      setNotice(null)
+      setFailure(null)
+      try {
+        const result = await call(endpoint, { method: 'POST', body: {} })
+        const fresh = await call('config')
+        hydrate(fresh)
+        setState({ phase: 'ready', config: fresh, error: null })
+        if (result?.ok === false) {
+          setFailure(result.error ?? t('syncStateError'))
+        } else {
+          setNotice(formatNotice(result))
+        }
+      } catch (error) {
+        setFailure(error.message)
+      } finally {
+        setBusy(null)
+      }
+    }
+
+    const runGitSync = () => runGitAction('git-sync', 'sync-now', (result) => {
+      const suffix = result?.appliedCount > 0 ? ` (+${result.appliedCount})` : ''
+      return `${t('settingsSyncDone')}${suffix}`
+    })
+
+    const runGitRebuild = () => runGitAction(
+      'git-rebuild',
+      'sync-rebuild',
+      result => `${t('settingsSyncRebuilt')} (${result?.replayedOps ?? 0})`,
+    )
 
     const addReminder = () => {
       setReminders(previous => [...previous, { days: [1, 2, 3, 4, 5], startHour: 17, endHour: 19, text: '' }])
@@ -218,6 +274,81 @@ export function createSettingsView(deps) {
           (mirrorResult.files ?? []).map((file, index) => h('li', { key: index }, file)))
         : null)
 
+    const syncStateText = syncBadgeInfo(syncStatus, busy === 'git-sync', t).label
+
+    /** @returns {any} the multi-device Git sync card. */
+    const gitSyncCard = h('section', { className: 'eo-setcard' },
+      h('div', { className: 'eo-setcard-t' }, t('settingsSync')),
+      h('p', { className: 'eo-setnote' }, t('settingsSyncScope')),
+      h('label', { className: 'eo-settoggle' },
+        h('input', {
+          type: 'checkbox',
+          checked: syncEnabled,
+          onChange: event => setSyncEnabled(event.target.checked),
+        }),
+        h('span', null, t('settingsSyncEnable'))),
+      h('label', { className: 'eo-setfield' },
+        h('span', null, t('settingsSyncRemote')),
+        h('input', {
+          className: 'eo-setinput',
+          value: syncRemoteUrl,
+          placeholder: 'https://github.com/user/earth-online-sync.git',
+          onChange: event => setSyncRemoteUrl(event.target.value),
+        })),
+      h('div', { className: 'eo-setgrid2' },
+        h('label', { className: 'eo-setfield' },
+          h('span', null, t('settingsSyncBranch')),
+          h('input', {
+            className: 'eo-setinput',
+            value: syncBranch,
+            onChange: event => setSyncBranch(event.target.value),
+          })),
+        h('label', { className: 'eo-setfield' },
+          h('span', null, t('settingsSyncInterval')),
+          h('input', {
+            className: 'eo-setinput',
+            type: 'number',
+            min: 1,
+            max: 120,
+            value: syncInterval,
+            onChange: event => setSyncInterval(event.target.value),
+          }))),
+      h('label', { className: 'eo-setfield' },
+        h('span', null, t('settingsSyncRepoDir')),
+        h('input', {
+          className: 'eo-setinput',
+          value: syncRepoDir,
+          onChange: event => setSyncRepoDir(event.target.value),
+        })),
+      h('label', { className: 'eo-setfield' },
+        h('span', null, t('settingsSyncGitPath')),
+        h('input', {
+          className: 'eo-setinput',
+          value: syncGitPath,
+          placeholder: 'git',
+          onChange: event => setSyncGitPath(event.target.value),
+        })),
+      syncStatus
+        ? h('div', { className: 'eo-setstats' },
+          h('span', null, `${t('settingsSyncDevice')} `, h('code', { className: 'eo-setcode' }, syncStatus.deviceId ?? '—')),
+          h('span', null, `${t('settingsSyncState')} `, h('b', null, syncStateText)),
+          h('span', null, `${t('settingsSyncLastAt')} `, h('b', null, syncStatus.lastSyncedAt ?? t('settingsSyncNever'))))
+        : null,
+      syncStatus?.lastError
+        ? h('p', { className: 'eo-setnote err' }, syncStatus.lastError)
+        : null,
+      h('div', { className: 'eo-setactions' },
+        h('button', {
+          className: 'eo-setbtn',
+          disabled: busy === 'git-sync' || busy === 'git-rebuild',
+          onClick: () => { void runGitSync() },
+        }, busy === 'git-sync' ? t('syncStateSyncing') : t('settingsGitSyncNow')),
+        h('button', {
+          className: 'eo-setbtn',
+          disabled: busy === 'git-sync' || busy === 'git-rebuild',
+          onClick: () => { void runGitRebuild() },
+        }, busy === 'git-rebuild' ? t('settingsSyncRebuilding') : t('settingsSyncRebuild'))))
+
     /** @returns {any} the interface card. */
     const uiCard = h('section', { className: 'eo-setcard' },
       h('div', { className: 'eo-setcard-t' }, t('settingsUi')),
@@ -300,6 +431,7 @@ export function createSettingsView(deps) {
       h('p', { className: 'eo-setnote' }, t('settingsSubtitle')),
       storageCard,
       mirrorCard,
+      gitSyncCard,
       uiCard,
       reminderCard,
       h('div', { className: 'eo-setfoot' },

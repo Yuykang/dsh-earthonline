@@ -20,6 +20,12 @@ body[data-ds-dark-theme] .eo-page{color-scheme:dark}
 .eo-pill{display:inline-flex;align-items:baseline;gap:5px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:999px;padding:3px 10px;font-size:11.5px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .eo-pill b{color:var(--dsw-alias-label-primary);font-weight:600;font-variant-numeric:tabular-nums}
 .eo-pill.is-archived{color:var(--dsw-alias-label-tertiary)}
+.eo-syncpill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:999px;padding:3px 9px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;cursor:pointer;font-family:inherit}
+.eo-syncpill:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l2)}
+.eo-syncpill.is-ok{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}
+.eo-syncpill.is-pending{color:var(--dsw-alias-state-warn-primary);border-color:var(--dsw-alias-state-warn-primary)}
+.eo-syncpill.is-err{color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary)}
+.eo-syncpill[disabled]{opacity:.6;cursor:default}
 
 .eo-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}
 .eo-seg button{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;padding:4px 10px;cursor:pointer;font-family:inherit}
@@ -263,5 +269,7 @@ body[data-ds-dark-theme] .eo-settings{color-scheme:dark}
 .eo-setfiles{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
 .eo-setfiles li{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-line}
 .eo-setempty{border:1px dashed var(--dsw-alias-border-l1);border-radius:8px;padding:11px;color:var(--dsw-alias-label-secondary);font-size:11.5px}
+.eo-setgrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+@media (max-width:560px){.eo-setgrid2{grid-template-columns:minmax(0,1fr)}}
 .eo-setfoot{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;border-top:1px solid var(--dsw-alias-border-l1);padding-top:10px}
 `

@@ -84,6 +84,28 @@ window.__ModuleLoader__.load({
         settingsAddReminder: '+ 新增一条提醒',
         settingsSave: '保存设置',
         settingsSaved: '设置已保存并立即生效',
+        settingsSync: '多端 Git 同步（可选）',
+        settingsSyncScope: '仅同步账本事实（五维、事件、RP、技能、赛季、复盘）；本机路径与偏好设置各设备独立。',
+        settingsSyncEnable: '启用多端 Git 同步',
+        settingsSyncRemote: '私有同步仓库地址（HTTPS / SSH）',
+        settingsSyncBranch: '分支',
+        settingsSyncRepoDir: '本地同步目录',
+        settingsSyncGitPath: 'Git 可执行文件路径（可选）',
+        settingsSyncInterval: '自动同步间隔（分钟，1–120）',
+        settingsSyncDevice: '本机设备 ID',
+        settingsSyncState: '当前状态',
+        settingsSyncLastAt: '上次同步',
+        settingsSyncNever: '尚未同步',
+        settingsGitSyncNow: '立即同步',
+        settingsSyncRebuild: '从日志重建本地库',
+        settingsSyncRebuilding: '重建中…',
+        settingsSyncDone: '多端同步完成',
+        settingsSyncRebuilt: '已从日志重建本地库',
+        syncStateDisabled: '未启用',
+        syncStateSynced: '已同步',
+        syncStatePending: '待同步',
+        syncStateSyncing: '同步中…',
+        syncStateError: '同步异常',
 
 
         liveSync: '实时联动',
@@ -294,6 +316,28 @@ window.__ModuleLoader__.load({
         settingsAddReminder: '+ Add a reminder',
         settingsSave: 'Save settings',
         settingsSaved: 'Saved and applied immediately',
+        settingsSync: 'Multi-device Git sync (optional)',
+        settingsSyncScope: 'Syncs ledger facts only (readings, events, RP, skills, seasons, reviews); local paths and preferences stay per machine.',
+        settingsSyncEnable: 'Enable multi-device Git sync',
+        settingsSyncRemote: 'Private sync repository URL (HTTPS / SSH)',
+        settingsSyncBranch: 'Branch',
+        settingsSyncRepoDir: 'Local sync directory',
+        settingsSyncGitPath: 'Git executable path (optional)',
+        settingsSyncInterval: 'Auto-sync interval (minutes, 1–120)',
+        settingsSyncDevice: 'Device ID',
+        settingsSyncState: 'Status',
+        settingsSyncLastAt: 'Last synced',
+        settingsSyncNever: 'Not yet',
+        settingsGitSyncNow: 'Sync now',
+        settingsSyncRebuild: 'Rebuild local DB from logs',
+        settingsSyncRebuilding: 'Rebuilding…',
+        settingsSyncDone: 'Sync complete',
+        settingsSyncRebuilt: 'Rebuilt local ledger from logs',
+        syncStateDisabled: 'Off',
+        syncStateSynced: 'Synced',
+        syncStatePending: 'Pending sync',
+        syncStateSyncing: 'Syncing…',
+        syncStateError: 'Sync error',
 
 
         liveSync: 'synced live',
@@ -490,6 +534,22 @@ window.__ModuleLoader__.load({
       }
 
       /**
+       * Map a `syncStatus` snapshot into one badge label and style suffix.
+       * @param {{ state?: string } | null | undefined} syncStatus - status from `/sync-status` or `/dashboard`.
+       * @param {boolean} syncingNow - whether a local sync action is in flight.
+       * @param {(key: string) => string} t - dictionary lookup.
+       * @returns {{ state: string, className: string, label: string }} pill display props.
+       */
+      function syncBadgeInfo(syncStatus, syncingNow, t) {
+        const state = syncingNow ? 'syncing' : (syncStatus?.state ?? 'disabled')
+        if (state === 'syncing') return { state, className: 'eo-syncpill', label: t('syncStateSyncing') }
+        if (state === 'error') return { state, className: 'eo-syncpill is-err', label: t('syncStateError') }
+        if (state === 'pending') return { state, className: 'eo-syncpill is-pending', label: t('syncStatePending') }
+        if (state === 'synced') return { state, className: 'eo-syncpill is-ok', label: t('syncStateSynced') }
+        return { state: 'disabled', className: 'eo-syncpill', label: t('syncStateDisabled') }
+      }
+
+      /**
        * Build a translate function over one dictionary.
        * @param {Record<string, string>} dictionary - the chosen dictionary.
        * @returns {(key: string) => string} the lookup, falling back to the key itself.
@@ -500,7 +560,7 @@ window.__ModuleLoader__.load({
           return typeof value === 'string' ? value : key
         }
       }
-      return { LOCALE_NS, ZH, EN, TREES, isChineseLocale, weekdayIndexOf, weekdayLabel, makeTranslator };
+      return { LOCALE_NS, ZH, EN, TREES, isChineseLocale, weekdayIndexOf, weekdayLabel, syncBadgeInfo, makeTranslator };
     })();
 
     // ---- client/trendChart.js ----
@@ -833,6 +893,12 @@ window.__ModuleLoader__.load({
       .eo-pill{display:inline-flex;align-items:baseline;gap:5px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:999px;padding:3px 10px;font-size:11.5px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
       .eo-pill b{color:var(--dsw-alias-label-primary);font-weight:600;font-variant-numeric:tabular-nums}
       .eo-pill.is-archived{color:var(--dsw-alias-label-tertiary)}
+      .eo-syncpill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:999px;padding:3px 9px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;cursor:pointer;font-family:inherit}
+      .eo-syncpill:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l2)}
+      .eo-syncpill.is-ok{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}
+      .eo-syncpill.is-pending{color:var(--dsw-alias-state-warn-primary);border-color:var(--dsw-alias-state-warn-primary)}
+      .eo-syncpill.is-err{color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary)}
+      .eo-syncpill[disabled]{opacity:.6;cursor:default}
 
       .eo-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}
       .eo-seg button{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;padding:4px 10px;cursor:pointer;font-family:inherit}
@@ -1076,6 +1142,8 @@ window.__ModuleLoader__.load({
       .eo-setfiles{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
       .eo-setfiles li{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-line}
       .eo-setempty{border:1px dashed var(--dsw-alias-border-l1);border-radius:8px;padding:11px;color:var(--dsw-alias-label-secondary);font-size:11.5px}
+      .eo-setgrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+      @media (max-width:560px){.eo-setgrid2{grid-template-columns:minmax(0,1fr)}}
       .eo-setfoot{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;border-top:1px solid var(--dsw-alias-border-l1);padding-top:10px}
       `
       return { CAMP_CSS };
@@ -1249,8 +1317,8 @@ window.__ModuleLoader__.load({
        */
 
       const { buildAxisLabels, buildChart, candidateHeading, classifyEvent, dayMean, CHART } = __eoModules.trendChart;
-      const { fetchDashboard, postCheckin, postDecision, postSkillNode, readingsFromDraft, subscribe } = __eoModules.api;
-      const { TREES, weekdayLabel } = __eoModules.i18n;
+      const { call, fetchDashboard, postCheckin, postDecision, postSkillNode, readingsFromDraft, subscribe } = __eoModules.api;
+      const { TREES, syncBadgeInfo, weekdayLabel } = __eoModules.i18n;
       /** Dimensions in canonical order, with short and long dictionary keys. */
       const DIMENSION_KEYS = [
         ['hp', 'HP', 'body'],
@@ -1973,6 +2041,9 @@ window.__ModuleLoader__.load({
           if (brief.season) coords.push(brief.season.name)
           if (position.day !== null) coords.push(`${t('day')} ${position.day}/${position.total}${t('dayUnit')}（${t('notRatio')}）`)
 
+          const syncStatus = data.syncStatus
+          const syncBadge = syncBadgeInfo(syncStatus, busy === 'git-sync', t)
+
           const top = h('div', { className: 'eo-top' },
             h('div', { className: 'eo-top-l' },
               h('h1', { className: 'eo-title' }, `🌍 ${t('title')}`),
@@ -1982,6 +2053,14 @@ window.__ModuleLoader__.load({
               h('span', { className: 'eo-pill' }, t('rpSeason'), h('b', null, String(brief.rp.season))),
               archived
                 ? h('span', { className: 'eo-pill is-archived' }, `${t('rpArchived')} ${archived.seasonCode}`, h('b', null, String(archived.rp)))
+                : null,
+              syncStatus?.enabled === true
+                ? h('button', {
+                  className: syncBadge.className,
+                  disabled: busy === 'git-sync',
+                  title: syncStatus.lastError ?? syncStatus.lastSyncedAt ?? '',
+                  onClick: () => { void afterWrite(() => call('sync-now', { method: 'POST', body: {} }), 'git-sync') },
+                }, syncBadge.label)
                 : null,
               h('div', { className: 'eo-seg', role: 'group', 'aria-label': t('trendTitle') },
                 h('button', { 'aria-pressed': range === 'week', onClick: () => setRange('week') }, t('rangeWeek')),
@@ -2075,7 +2154,8 @@ window.__ModuleLoader__.load({
        * short intents to the current conversation.
        */
 
-      const { postCheckin, subscribe } = __eoModules.api;
+      const { call, postCheckin, subscribe } = __eoModules.api;
+      const { syncBadgeInfo } = __eoModules.i18n;
       const { dayMean } = __eoModules.trendChart;
       /** Dimensions in the order the drawer shows them. */
       const DRAWER_DIMENSIONS = ['hp', 'mp', 'soul', 'focus', 'will']
@@ -2234,6 +2314,22 @@ window.__ModuleLoader__.load({
               `${t('baseline')} ${brief.baseline.localDate} · ${t('dayMeanLabel')} ${drawerMeanLine(brief.baseline.readings, chinese())}`)
             : null
 
+          const syncStatus = brief.syncStatus
+          const syncBadge = syncBadgeInfo(syncStatus, busy === 'git-sync', t)
+          const runSync = async () => {
+            setBusy('git-sync')
+            setNotice(null)
+            try {
+              const result = await call('sync-now', { method: 'POST', body: {} })
+              if (result?.ok === false) setNotice(result.error ?? t('syncStateError'))
+              await load()
+            } catch (error) {
+              setNotice(error.message)
+            } finally {
+              setBusy(null)
+            }
+          }
+
           return h('div', { className: 'eo-drawer' },
             h('style', null, css),
             // --- header
@@ -2242,6 +2338,14 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'eo-drawtitle' }, t('drawerTitle')),
                 h('span', { className: 'eo-drawnote' }, coords.join(' · '))),
               h('div', { className: 'eo-drawhead-r' },
+                syncStatus?.enabled === true
+                  ? h('button', {
+                    className: syncBadge.className,
+                    disabled: busy === 'git-sync',
+                    title: syncStatus.lastError ?? syncStatus.lastSyncedAt ?? '',
+                    onClick: () => { void runSync() },
+                  }, syncBadge.label)
+                  : null,
                 h('span', { className: 'eo-drawsync' }, syncedAt ? t('liveSync') : t('syncing')),
                 h('button', {
                   className: 'eo-btn ghost',
@@ -2717,6 +2821,7 @@ window.__ModuleLoader__.load({
        */
 
       const { call } = __eoModules.api;
+      const { syncBadgeInfo } = __eoModules.i18n;
       /** Weekday labels in the order the reminder rule uses (0 = Sunday). */
       const WEEKDAYS = [
         ['0', '日', 'Sun'],
@@ -2743,6 +2848,13 @@ window.__ModuleLoader__.load({
           const [mirrorEnabled, setMirrorEnabled] = React.useState(false)
           const [exportDir, setExportDir] = React.useState('')
           const [rollingDays, setRollingDays] = React.useState('5')
+          const [syncEnabled, setSyncEnabled] = React.useState(false)
+          const [syncRemoteUrl, setSyncRemoteUrl] = React.useState('')
+          const [syncBranch, setSyncBranch] = React.useState('main')
+          const [syncRepoDir, setSyncRepoDir] = React.useState('')
+          const [syncGitPath, setSyncGitPath] = React.useState('git')
+          const [syncInterval, setSyncInterval] = React.useState('5')
+          const [syncStatus, setSyncStatus] = React.useState(null)
           const [drawerDefault, setDrawerDefault] = React.useState(true)
           const [quickCheckin, setQuickCheckin] = React.useState(true)
           const [reminders, setReminders] = React.useState([])
@@ -2756,6 +2868,14 @@ window.__ModuleLoader__.load({
             setMirrorEnabled(config.markdownMirror?.enabled === true)
             setExportDir(config.markdownMirror?.exportDir ?? '')
             setRollingDays(String(config.markdownMirror?.rollingSummaryDays ?? 5))
+            const gs = config.gitSync ?? {}
+            setSyncEnabled(gs.enabled === true)
+            setSyncRemoteUrl(gs.remoteUrl ?? '')
+            setSyncBranch(gs.branch ?? 'main')
+            setSyncRepoDir(gs.repoDir ?? '')
+            setSyncGitPath(gs.gitPath ?? 'git')
+            setSyncInterval(String(gs.autoSyncIntervalMinutes ?? 5))
+            setSyncStatus(config.gitSyncStatus ?? null)
             setDrawerDefault(config.ui?.showSessionDrawerByDefault !== false)
             setQuickCheckin(config.ui?.enableChatQuickCheckin !== false)
             setReminders(Array.isArray(config.customReminders) ? config.customReminders : [])
@@ -2786,6 +2906,14 @@ window.__ModuleLoader__.load({
                     enabled: mirrorEnabled,
                     exportDir,
                     rollingSummaryDays: Number(rollingDays),
+                  },
+                  gitSync: {
+                    enabled: syncEnabled,
+                    remoteUrl: syncRemoteUrl,
+                    branch: syncBranch,
+                    repoDir: syncRepoDir,
+                    gitPath: syncGitPath,
+                    autoSyncIntervalMinutes: Number(syncInterval),
                   },
                   ui: {
                     showSessionDrawerByDefault: drawerDefault,
@@ -2818,6 +2946,38 @@ window.__ModuleLoader__.load({
               setBusy(null)
             }
           }
+
+          const runGitAction = async (busyKey, endpoint, formatNotice) => {
+            setBusy(busyKey)
+            setNotice(null)
+            setFailure(null)
+            try {
+              const result = await call(endpoint, { method: 'POST', body: {} })
+              const fresh = await call('config')
+              hydrate(fresh)
+              setState({ phase: 'ready', config: fresh, error: null })
+              if (result?.ok === false) {
+                setFailure(result.error ?? t('syncStateError'))
+              } else {
+                setNotice(formatNotice(result))
+              }
+            } catch (error) {
+              setFailure(error.message)
+            } finally {
+              setBusy(null)
+            }
+          }
+
+          const runGitSync = () => runGitAction('git-sync', 'sync-now', (result) => {
+            const suffix = result?.appliedCount > 0 ? ` (+${result.appliedCount})` : ''
+            return `${t('settingsSyncDone')}${suffix}`
+          })
+
+          const runGitRebuild = () => runGitAction(
+            'git-rebuild',
+            'sync-rebuild',
+            result => `${t('settingsSyncRebuilt')} (${result?.replayedOps ?? 0})`,
+          )
 
           const addReminder = () => {
             setReminders(previous => [...previous, { days: [1, 2, 3, 4, 5], startHour: 17, endHour: 19, text: '' }])
@@ -2926,6 +3086,81 @@ window.__ModuleLoader__.load({
                 (mirrorResult.files ?? []).map((file, index) => h('li', { key: index }, file)))
               : null)
 
+          const syncStateText = syncBadgeInfo(syncStatus, busy === 'git-sync', t).label
+
+          /** @returns {any} the multi-device Git sync card. */
+          const gitSyncCard = h('section', { className: 'eo-setcard' },
+            h('div', { className: 'eo-setcard-t' }, t('settingsSync')),
+            h('p', { className: 'eo-setnote' }, t('settingsSyncScope')),
+            h('label', { className: 'eo-settoggle' },
+              h('input', {
+                type: 'checkbox',
+                checked: syncEnabled,
+                onChange: event => setSyncEnabled(event.target.checked),
+              }),
+              h('span', null, t('settingsSyncEnable'))),
+            h('label', { className: 'eo-setfield' },
+              h('span', null, t('settingsSyncRemote')),
+              h('input', {
+                className: 'eo-setinput',
+                value: syncRemoteUrl,
+                placeholder: 'https://github.com/user/earth-online-sync.git',
+                onChange: event => setSyncRemoteUrl(event.target.value),
+              })),
+            h('div', { className: 'eo-setgrid2' },
+              h('label', { className: 'eo-setfield' },
+                h('span', null, t('settingsSyncBranch')),
+                h('input', {
+                  className: 'eo-setinput',
+                  value: syncBranch,
+                  onChange: event => setSyncBranch(event.target.value),
+                })),
+              h('label', { className: 'eo-setfield' },
+                h('span', null, t('settingsSyncInterval')),
+                h('input', {
+                  className: 'eo-setinput',
+                  type: 'number',
+                  min: 1,
+                  max: 120,
+                  value: syncInterval,
+                  onChange: event => setSyncInterval(event.target.value),
+                }))),
+            h('label', { className: 'eo-setfield' },
+              h('span', null, t('settingsSyncRepoDir')),
+              h('input', {
+                className: 'eo-setinput',
+                value: syncRepoDir,
+                onChange: event => setSyncRepoDir(event.target.value),
+              })),
+            h('label', { className: 'eo-setfield' },
+              h('span', null, t('settingsSyncGitPath')),
+              h('input', {
+                className: 'eo-setinput',
+                value: syncGitPath,
+                placeholder: 'git',
+                onChange: event => setSyncGitPath(event.target.value),
+              })),
+            syncStatus
+              ? h('div', { className: 'eo-setstats' },
+                h('span', null, `${t('settingsSyncDevice')} `, h('code', { className: 'eo-setcode' }, syncStatus.deviceId ?? '—')),
+                h('span', null, `${t('settingsSyncState')} `, h('b', null, syncStateText)),
+                h('span', null, `${t('settingsSyncLastAt')} `, h('b', null, syncStatus.lastSyncedAt ?? t('settingsSyncNever'))))
+              : null,
+            syncStatus?.lastError
+              ? h('p', { className: 'eo-setnote err' }, syncStatus.lastError)
+              : null,
+            h('div', { className: 'eo-setactions' },
+              h('button', {
+                className: 'eo-setbtn',
+                disabled: busy === 'git-sync' || busy === 'git-rebuild',
+                onClick: () => { void runGitSync() },
+              }, busy === 'git-sync' ? t('syncStateSyncing') : t('settingsGitSyncNow')),
+              h('button', {
+                className: 'eo-setbtn',
+                disabled: busy === 'git-sync' || busy === 'git-rebuild',
+                onClick: () => { void runGitRebuild() },
+              }, busy === 'git-rebuild' ? t('settingsSyncRebuilding') : t('settingsSyncRebuild'))))
+
           /** @returns {any} the interface card. */
           const uiCard = h('section', { className: 'eo-setcard' },
             h('div', { className: 'eo-setcard-t' }, t('settingsUi')),
@@ -3008,6 +3243,7 @@ window.__ModuleLoader__.load({
             h('p', { className: 'eo-setnote' }, t('settingsSubtitle')),
             storageCard,
             mirrorCard,
+            gitSyncCard,
             uiCard,
             reminderCard,
             h('div', { className: 'eo-setfoot' },

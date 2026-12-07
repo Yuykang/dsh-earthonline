@@ -10,7 +10,8 @@
  * short intents to the current conversation.
  */
 
-import { postCheckin, subscribe } from './api.js'
+import { call, postCheckin, subscribe } from './api.js'
+import { syncBadgeInfo } from './i18n.js'
 import { dayMean } from './trend-chart.js'
 
 /** Dimensions in the order the drawer shows them. */
@@ -170,6 +171,22 @@ export function createSessionDrawer(deps) {
         `${t('baseline')} ${brief.baseline.localDate} · ${t('dayMeanLabel')} ${drawerMeanLine(brief.baseline.readings, chinese())}`)
       : null
 
+    const syncStatus = brief.syncStatus
+    const syncBadge = syncBadgeInfo(syncStatus, busy === 'git-sync', t)
+    const runSync = async () => {
+      setBusy('git-sync')
+      setNotice(null)
+      try {
+        const result = await call('sync-now', { method: 'POST', body: {} })
+        if (result?.ok === false) setNotice(result.error ?? t('syncStateError'))
+        await load()
+      } catch (error) {
+        setNotice(error.message)
+      } finally {
+        setBusy(null)
+      }
+    }
+
     return h('div', { className: 'eo-drawer' },
       h('style', null, css),
       // --- header
@@ -178,6 +195,14 @@ export function createSessionDrawer(deps) {
           h('span', { className: 'eo-drawtitle' }, t('drawerTitle')),
           h('span', { className: 'eo-drawnote' }, coords.join(' · '))),
         h('div', { className: 'eo-drawhead-r' },
+          syncStatus?.enabled === true
+            ? h('button', {
+              className: syncBadge.className,
+              disabled: busy === 'git-sync',
+              title: syncStatus.lastError ?? syncStatus.lastSyncedAt ?? '',
+              onClick: () => { void runSync() },
+            }, syncBadge.label)
+            : null,
           h('span', { className: 'eo-drawsync' }, syncedAt ? t('liveSync') : t('syncing')),
           h('button', {
             className: 'eo-btn ghost',
